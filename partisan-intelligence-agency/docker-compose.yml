@@ -1,0 +1,120 @@
+version: '3.8'
+
+services:
+  # Terminal PC Interface (PowerShell)
+  terminal-pc:
+    image: mcr.microsoft.com/powershell:latest
+    volumes:
+      - ./terminal-pc:/scripts
+    working_dir: /scripts
+    command: pwsh -Command "Write-Host '🖥️ Terminal PC Interface Ready' -ForegroundColor Green; Import-Module ./omnikernel_terminal_bridge.ps1 -Force; pwsh"
+    networks:
+      - partisan-network
+    stdin_open: true
+    tty: true
+
+  # Local AI Agency - Core Intelligence
+  local-ai-agency:
+    build:
+      context: ./local-ai-agency
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    networks:
+      - partisan-network
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./logs:/app/logs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Cloud AI Integration
+  cloud-ai-integration:
+    build:
+      context: ./cloud-ai-integration
+      dockerfile: Dockerfile
+    ports:
+      - "8081:8081"
+    networks:
+      - partisan-network
+    environment:
+      - PYTHONUNBUFFERED=1
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - PERPLEXITY_API_KEY=${PERPLEXITY_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Global Website Interface (Next.js)
+  global-website:
+    build:
+      context: ../
+      dockerfile: Dockerfile.nextjs
+    ports:
+      - "3000:3000"
+    networks:
+      - partisan-network
+    environment:
+      - NODE_ENV=development
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - BRIDGE_ORCHESTRATOR_URL=http://bridge-orchestrator:8082
+      - LOCAL_AI_AGENCY_URL=http://local-ai-agency:8080
+    volumes:
+      - ../app:/app/app
+      - ../public:/app/public
+    depends_on:
+      - bridge-orchestrator
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Bridge Orchestrator - Coordination Layer
+  bridge-orchestrator:
+    build:
+      context: ./bridge-orchestration
+      dockerfile: Dockerfile
+    ports:
+      - "8082:8082"
+    networks:
+      - partisan-network
+    depends_on:
+      - local-ai-agency
+      - cloud-ai-integration
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=INFO
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  partisan-network:
+    driver: bridge
+    name: partisan-intelligence-network
+
+volumes:
+  data:
+    name: partisan-intelligence-data
+  models:
+    name: partisan-intelligence-models
+  logs:
+    name: partisan-intelligence-logs
